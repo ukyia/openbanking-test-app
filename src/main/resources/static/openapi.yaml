@@ -1,0 +1,309 @@
+openapi: 3.1.0
+info:
+  title: OpenBanking Test API
+  version: "v1"
+  description: |
+    A simple PSD2/OpenBanking API for demonstration purposes.
+    Features:
+      - Retrieve account balance by IBAN
+      - Retrieve account transactions by IBAN
+      - Initiate payments with idempotency
+      - Mock endpoints for external bank and OAuth
+
+servers:
+  - url: http://localhost:8080
+    description: Local development server
+
+tags:
+  - name: Accounts
+    description: Account operations (identified by IBAN)
+  - name: Payments
+    description: Payment initiation
+  - name: Mock Bank
+    description: Mock external bank endpoints
+  - name: OAuth
+    description: Mock OAuth2 token endpoint
+
+paths:
+  /api/accounts/{iban}/balance:
+    get:
+      tags: [Accounts]
+      summary: Get account balance by IBAN
+      operationId: getBalanceByIban
+      parameters:
+        - name: iban
+          in: path
+          required: true
+          description: Account IBAN
+          schema:
+            $ref: "#/components/schemas/Iban"
+      responses:
+        "200":
+          description: Account balance retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BalanceDto"
+        "404":
+          description: Account not found
+
+  /api/accounts/{iban}/transactions:
+    get:
+      tags: [Accounts]
+      summary: Get recent transactions by IBAN
+      operationId: getTransactionsByIban
+      parameters:
+        - name: iban
+          in: path
+          required: true
+          description: Account IBAN
+          schema:
+            $ref: "#/components/schemas/Iban"
+        - name: limit
+          in: query
+          required: false
+          description: Number of transactions (default 10, max 50)
+          schema:
+            type: integer
+            format: int32
+            default: 10
+            maximum: 50
+      responses:
+        "200":
+          description: List of transactions
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/TransactionDto"
+        "404":
+          description: Account not found
+
+  /api/accounts:
+    post:
+      tags: [Accounts]
+      summary: Register an account by IBAN
+      operationId: registerAccountByIban
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AccountRequest"
+      responses:
+        "201":
+          description: Account registered
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountResponse"
+        "400":
+          description: Invalid request
+
+  /api/payments/initiate:
+    post:
+      tags: [Payments]
+      summary: Initiate a payment
+      description: |
+        Initiates a new payment.  
+        Use the **Idempotency-Key** header to guarantee idempotency.
+      operationId: initiatePayment
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: false
+          description: Unique key for idempotency (UUID or another stable identifier)
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PaymentRequest"
+      responses:
+        "200":
+          description: Payment initiation result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaymentResponse"
+        "402":
+          description: Payment failed due to insufficient funds
+        "409":
+          description: Duplicate idempotent request
+
+  /mock/oauth/token:
+    post:
+      tags: [OAuth]
+      summary: Issue OAuth2 access token
+      operationId: getToken
+      parameters:
+        - name: grant_type
+          in: query
+          required: true
+          description: OAuth2 grant type (use `client_credentials`)
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Token issued successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+
+  /mock/bank/accounts/{iban}/balance:
+    get:
+      tags: [Mock Bank]
+      summary: Get account balance (mock)
+      operationId: mockBalance
+      parameters:
+        - name: iban
+          in: path
+          required: true
+          description: Account IBAN
+          schema:
+            $ref: "#/components/schemas/Iban"
+      responses:
+        "200":
+          description: Mock balance retrieved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BalanceDto"
+
+  /mock/bank/accounts/{iban}/transactions:
+    get:
+      tags: [Mock Bank]
+      summary: Get account transactions (mock)
+      operationId: mockTransactions
+      parameters:
+        - name: iban
+          in: path
+          required: true
+          description: Account IBAN
+          schema:
+            $ref: "#/components/schemas/Iban"
+        - name: limit
+          in: query
+          required: false
+          description: Number of transactions
+          schema:
+            type: integer
+            default: 10
+            maximum: 50
+      responses:
+        "200":
+          description: Mock transactions retrieved
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/TransactionDto"
+
+  /mock/bank/payments:
+    post:
+      tags: [Mock Bank]
+      summary: Initiate payment (mock)
+      operationId: mockPayment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PaymentRequest"
+      responses:
+        "200":
+          description: Mock payment result
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+
+components:
+  schemas:
+    Iban:
+      type: string
+      description: International Bank Account Number
+      pattern: '^[A-Z]{2}[0-9A-Z]{13,32}$'
+      example: UA123456789012345678901234567890
+
+    Currency:
+      type: string
+      description: ISO 4217 currency code
+      pattern: '^[A-Z]{3}$'
+      example: UAH
+
+    PaymentRequest:
+      type: object
+      required: [debtorIban, creditorIban, amount, currency]
+      properties:
+        debtorIban:
+          $ref: "#/components/schemas/Iban"
+        creditorIban:
+          $ref: "#/components/schemas/Iban"
+        amount:
+          type: number
+          format: double
+          minimum: 0.01
+          example: 100.50
+        currency:
+          $ref: "#/components/schemas/Currency"
+
+    PaymentResponse:
+      type: object
+      properties:
+        paymentId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [PENDING, COMPLETED, FAILED]
+        externalPaymentId:
+          type: string
+          description: Payment ID from external bank (if available)
+
+    AccountRequest:
+      type: object
+      required: [iban]
+      properties:
+        iban:
+          $ref: "#/components/schemas/Iban"
+
+    AccountResponse:
+      type: object
+      properties:
+        iban:
+          $ref: "#/components/schemas/Iban"
+
+    TransactionDto:
+      type: object
+      properties:
+        id:
+          type: string
+        bookedAt:
+          type: string
+          format: date-time
+        description:
+          type: string
+        amount:
+          type: number
+          format: double
+        currency:
+          $ref: "#/components/schemas/Currency"
+
+    BalanceDto:
+      type: object
+      properties:
+        iban:
+          $ref: "#/components/schemas/Iban"
+        amount:
+          type: number
+          format: double
+        currency:
+          $ref: "#/components/schemas/Currency"

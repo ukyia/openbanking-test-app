@@ -1,0 +1,42 @@
+spring:
+  config:
+    activate:
+      on-profile: test
+  security:
+    oauth2:
+      client:
+        registration:
+          mockclient:
+            client-id: demo-client
+            client-secret: demo-secret
+            authorization-grant-type: client_credentials
+            provider: mockprovider
+        provider:
+          mockprovider:
+            token-uri: http://localhost:8080/mock/oauth/token
+
+  datasource:
+    url: jdbc:h2:mem:ob-test;MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
+    username: sa
+    password:
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    show-sql: false
+
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: false
+
+external:
+  bank:
+    base-url: http://localhost:8080/mock/bank
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint.health.show-details: never
